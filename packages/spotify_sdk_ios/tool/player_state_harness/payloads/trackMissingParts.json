@@ -1,0 +1,49 @@
+{
+  "player_state": {
+    "is_paused": true,
+    "playback_speed": 1,
+    "playback_position": 42000,
+    "playback_options": {
+      "shuffle": true,
+      "repeat": 2
+    },
+    "playback_restrictions": {
+      "can_skip_next": true,
+      "can_skip_prev": true,
+      "can_repeat_track": true,
+      "can_repeat_context": true,
+      "can_toggle_shuffle": true,
+      "can_seek": true
+    },
+    "track": {
+      "album": {
+        "name": "",
+        "uri": ""
+      },
+      "artist": {
+        "name": "",
+        "uri": ""
+      },
+      "artists": [
+        {
+          "name": "",
+          "uri": ""
+        }
+      ],
+      "duration_ms": 1000,
+      "image_id": {
+        "raw": ""
+      },
+      "is_episode": false,
+      "is_podcast": false,
+      "name": "Song",
+      "uri": "spotify:track:t"
+    }
+  },
+  "player_context": {
+    "title": "Context",
+    "subtitle": "Context",
+    "type": "playlist",
+    "uri": "spotify:playlist:abc"
+  }
+}

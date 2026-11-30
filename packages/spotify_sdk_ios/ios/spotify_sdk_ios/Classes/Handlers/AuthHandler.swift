@@ -68,25 +68,28 @@ class AuthHandler: NSObject {
         result(true)
     }
 
+    /// The token the live remote holds (set by the authorize redirect or a
+    /// prior connect). Read without waking Spotify, so a caller can reconnect
+    /// silently by passing it back to connectToSpotifyRemote.
+    public func getStoredAccessToken(result: @escaping FlutterResult) {
+        result(remoteManager.appRemote?.connectionParameters.accessToken)
+    }
+
     private func connectToSpotifyInternal(clientId: String, redirectURL: String, accessToken: String? = nil, spotifyUri: String = "", asRadio: Bool? = false, additionalScopes: String? = nil) throws {
         guard let redirectURL = URL(string: redirectURL) else {
             throw SpotifyError.redirectURLInvalid
         }
 
-        let configuration = SPTConfiguration(clientID: clientId, redirectURL: redirectURL)
-        let appRemote = SPTAppRemote(configuration: configuration, logLevel: .none)
-        remoteManager.appRemote = appRemote
-
+        let appRemote = remoteManager.appRemote(clientID: clientId, redirectURL: redirectURL, reuse: accessToken != nil)
         appRemote.delegate = remoteManager.connectionStatusHandler
         appRemote.connectionParameters.accessToken = accessToken
 
-        let playerDelegate = PlayerDelegate()
         if remoteManager.playerStateHandler == nil {
-            remoteManager.playerStateHandler = PlayerStateHandler(appRemote: appRemote, playerDelegate: playerDelegate)
+            remoteManager.playerStateHandler = PlayerStateHandler(remoteManager: remoteManager)
             RemoteManager.playerStateChannel?.setStreamHandler(remoteManager.playerStateHandler)
         }
         if remoteManager.playerContextHandler == nil {
-            remoteManager.playerContextHandler = PlayerContextHandler(appRemote: appRemote, playerDelegate: playerDelegate)
+            remoteManager.playerContextHandler = PlayerContextHandler(remoteManager: remoteManager)
             RemoteManager.playerContextChannel?.setStreamHandler(remoteManager.playerContextHandler)
         }
         if remoteManager.capabilitiesHandler == nil {
@@ -101,12 +104,24 @@ class AuthHandler: NSObject {
         }
 
         if accessToken != nil {
-            appRemote.connect()
+            if appRemote.isConnected {
+                // The reused remote is already live; a second connect() would not
+                // fire the delegate again and the Dart result would hang.
+                remoteManager.connectionStatusHandler?.appRemoteDidEstablishConnection(appRemote)
+            } else {
+                appRemote.connect()
+            }
         } else {
+            let stateBefore = UIApplication.shared.applicationState.rawValue
             appRemote.authorizeAndPlayURI(spotifyUri, asRadio: asRadio ?? false, additionalScopes: scopes) { success in
                 if (!success) {
-                    self.remoteManager.connectionStatusHandler?.connectionResult?(FlutterError(code: "spotifyNotInstalled", message: "Spotify app is not installed", details: nil))
-                    self.remoteManager.connectionStatusHandler?.tokenResult?(FlutterError(code: "spotifyNotInstalled", message: "Spotify app is not installed", details: nil))
+                    // The SDK answers false for "not installed" and for a refused URL
+                    // open alike; the app state and scheme check tell them apart.
+                    let canOpen = UIApplication.shared.canOpenURL(URL(string: "spotify-action://")!)
+                    let details = "applicationState before=\(stateBefore) now=\(UIApplication.shared.applicationState.rawValue) canOpen(spotify-action)=\(canOpen) uri=\(spotifyUri)"
+                    NSLog("spotify_sdk_ios: authorizeAndPlayURI refused — \(details)")
+                    self.remoteManager.connectionStatusHandler?.connectionResult?(FlutterError(code: "spotifyNotInstalled", message: "Spotify app is not installed", details: details))
+                    self.remoteManager.connectionStatusHandler?.tokenResult?(FlutterError(code: "spotifyNotInstalled", message: "Spotify app is not installed", details: details))
                     self.remoteManager.connectionStatusHandler?.connectionResult = nil
                     self.remoteManager.connectionStatusHandler?.tokenResult = nil
                 }
