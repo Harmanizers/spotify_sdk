@@ -11,9 +11,13 @@
 # process on a booted iOS simulator, since a trap ends the process, and is
 # built twice: -Onone (what a debug app compiles the plugin with) and -O.
 #
+# Each case must emit payloads/<case>.json exactly. The Dart models are tested
+# against the same files, by ios_player_state_payload_test.dart in
+# spotify_sdk_platform_interface, so a payload changed here changes there too.
+#
 # Usage: run.sh            (uses the first booted iPhone simulator)
 #        DEVICE=<udid> run.sh
-# Exits non-zero when any case crashes or emits an unexpected payload.
+# Exits non-zero unless every payload ran and matched at both levels.
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 IOS=$HERE/../../ios/spotify_sdk_ios
@@ -30,6 +34,14 @@ if [ -z "$DEVICE" ]; then
   exit 2
 fi
 
+# The payload files are the list of what must run. Taking it from the binary
+# would let one that cannot start, or a device that is not booted, run nothing.
+EXPECTED=$(cd "$HERE/payloads" && ls *.json | sed 's/\.json$//' | LC_ALL=C sort)
+if [ -z "$EXPECTED" ]; then
+  echo "No payloads in $HERE/payloads." >&2
+  exit 2
+fi
+
 xcrun --sdk iphonesimulator clang -fobjc-arc -target "$TARGET" -isysroot "$SDK" -F "$FWDIR" \
   -c "$HERE/Fakes.m" -o "$OUT/Fakes.o" || exit 2
 
@@ -40,15 +52,33 @@ for opt in -Onone -O; do
     "$HERE/main.swift" "$CLASSES/PlayerState/PlayerState.swift" "$CLASSES/Extension/Dictionary.swift" \
     "$OUT/Fakes.o" -framework SpotifyiOS -Xlinker -rpath -Xlinker "$FWDIR" \
     -o "$OUT/harness$opt" || exit 2
-  for name in $(xcrun simctl spawn "$DEVICE" "$OUT/harness$opt"); do
-    output=$(xcrun simctl spawn "$DEVICE" "$OUT/harness$opt" "$name" 2>&1)
+
+  listed=$(xcrun simctl spawn "$DEVICE" "$OUT/harness$opt")
+  code=$?
+  if [ $code -ne 0 ]; then
+    echo "FAIL $opt: the harness did not start on $DEVICE (exit $code)" >&2
+    exit 2
+  fi
+  if [ "$(echo "$listed" | LC_ALL=C sort)" != "$EXPECTED" ]; then
+    echo "FAIL $opt: the cases in main.swift and the files in payloads/ differ" >&2
+    diff <(echo "$listed" | LC_ALL=C sort) <(echo "$EXPECTED") >&2
+    exit 2
+  fi
+
+  passed=0
+  total=0
+  for name in $EXPECTED; do
+    total=$((total + 1))
+    output=$(xcrun simctl spawn "$DEVICE" "$OUT/harness$opt" "$name" "$HERE/payloads/$name.json" 2>&1)
     code=$?
-    if [ $code -eq 0 ]; then
-      echo "ok   $opt $name: $output"
+    if [ $code -eq 0 ] && grep -qx "matches $name.json" <<< "$output"; then
+      passed=$((passed + 1))
+      echo "ok   $opt $name"
     else
       failed=1
-      echo "FAIL $opt $name (exit $code): $(echo "$output" | tr '\n' ' ')"
+      echo "FAIL $opt $name (exit $code): $output"
     fi
   done
+  echo "$opt: $passed of $total passed"
 done
 exit $failed

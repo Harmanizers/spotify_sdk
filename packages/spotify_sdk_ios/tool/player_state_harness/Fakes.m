@@ -26,9 +26,10 @@
 - (BOOL)isAdvertisement { return NO; }
 @end
 
+// Every value differs from the default a missing object falls back to.
 @implementation FakeOptions
-- (BOOL)isShuffling { return NO; }
-- (SPTAppRemotePlaybackOptionsRepeatMode)repeatMode { return SPTAppRemotePlaybackOptionsRepeatModeOff; }
+- (BOOL)isShuffling { return YES; }
+- (SPTAppRemotePlaybackOptionsRepeatMode)repeatMode { return SPTAppRemotePlaybackOptionsRepeatModeContext; }
 @end
 
 @implementation FakeRestrictions
@@ -42,9 +43,9 @@
 
 @implementation FakePlayerState
 - (id<SPTAppRemoteTrack>)track { return self.trackValue; }
-- (NSInteger)playbackPosition { return 0; }
+- (NSInteger)playbackPosition { return 42000; }
 - (float)playbackSpeed { return 1; }
-- (BOOL)isPaused { return NO; }
+- (BOOL)isPaused { return YES; }
 - (id<SPTAppRemotePlaybackRestrictions>)playbackRestrictions { return self.restrictionsValue; }
 - (id<SPTAppRemotePlaybackOptions>)playbackOptions { return self.optionsValue; }
 - (NSString *)contextTitle { return self.contextTitleValue; }

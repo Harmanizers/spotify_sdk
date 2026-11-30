@@ -127,6 +127,12 @@ jobs:
           ./prepare-iOS-SDK.sh
           test -d spotify_sdk_ios/ios-sdk/SpotifyiOS.xcframework || (echo "SpotifyiOS.xcframework missing!" && exit 1)
 
+      - name: Run Player-State Serializer Harness
+        run: |
+          DEVICE=$(xcrun simctl list devices available | grep -m1 -o 'iPhone[^(]*([0-9A-F-]*)' | grep -o '[0-9A-F-]\{36\}')
+          xcrun simctl bootstatus "$DEVICE" -b
+          DEVICE="$DEVICE" packages/spotify_sdk_ios/tool/player_state_harness/run.sh
+
       - name: Build iOS Example App (No Codesign)
         run: |
           cd packages/spotify_sdk/example
